@@ -72,6 +72,11 @@ either side of the date to preview other days — the "now" line and active
 highlighting only make sense for today, so they're hidden on any other day
 you step to; click "Today" to jump back.
 
+Times show as 12- or 24-hour following the **Time format** in your Home
+Assistant profile (Settings → your profile), the same as the rest of the
+HA UI: block chips, the time pickers, the timeline's hour axis, and its
+"now" label. Add a block with **+ Add block** under a schedule.
+
 All "is this active right now" and "what day is today" logic (in both
 cards) is computed against Home Assistant's own configured server
 timezone (Settings → System → General), not the browser's — schedule
@@ -169,6 +174,9 @@ docker compose -f dev/docker-compose.yml up -d
 
 - Open http://localhost:8124 and complete the one-time onboarding (creates
   a local user; none of this touches any other Home Assistant instance).
+  Lost the dev login? Reset it without re-onboarding (stop the container
+  first so HA doesn't overwrite the change):
+  `docker run --rm -v "$PWD/dev/config:/config" --entrypoint python ghcr.io/home-assistant/home-assistant:stable -m homeassistant --script auth --config /config change_password <user> <new password>`
 - Settings → your profile → Security → **Create long-lived access token**.
 - Seed the fixture set — the canonical, checked-in test data (not
   something reinvented each session): a handful of varied edge cases

@@ -4,7 +4,7 @@ import { AutomationBinding, CardConfig, EntityTarget, GroupedBlock, HomeAssistan
 import { createSchedule, daysOf, deleteSchedule, errorMessage, groupedBlocks, listSchedules, scheduleEntitiesFingerprint, targetCount, updateSchedule, emptyDays } from "./schedule-api";
 import { deleteBinding, getBinding, saveBinding } from "./automation-api";
 import { DEFAULT_COLOR, getColors, setColor } from "./user-data-api";
-import { currentMinutesInZone, hasOverlap, percentOfDay, todayWeekdayInZone, toMinutes } from "./time-utils";
+import { currentMinutesInZone, formatClock, hasOverlap, percentOfDay, todayWeekdayInZone, toMinutes, usesAmPm } from "./time-utils";
 
 const DAY_LABEL: Record<Weekday, string> = {
   monday: "Mon",
@@ -47,6 +47,9 @@ export class ScheduleEditorCard extends LitElement {
   @state() private editingGroup: { scheduleId: string; key: string } | null = null;
   @state() private editBlockDraft: { from: string; to: string } = { from: "00:00", to: "00:30" };
   @state() private newGroupDrafts: Record<string, NewGroupDraft> = {};
+  /** Schedule whose "add block" row is open - one at a time, since HA's
+   * time picker is too tall to show under every schedule at once. */
+  @state() private addingFor: string | null = null;
   @state() private expandedBindings: Set<string> = new Set();
   // undefined = not fetched yet, null = fetched, no binding exists.
   @state() private bindings: Record<string, AutomationBinding | null | undefined> = {};
@@ -374,6 +377,7 @@ export class ScheduleEditorCard extends LitElement {
     }
     this.error = null;
     this.newGroupDrafts = { ...this.newGroupDrafts, [record.id]: { from: "00:00", to: "00:30", days: new Set() } };
+    this.addingFor = null;
     await this.persistAllDays(record, newDays);
   }
 
@@ -549,6 +553,37 @@ export class ScheduleEditorCard extends LitElement {
     `;
   }
 
+  /** A block time in the user's HA profile time format - 12- or 24-hour
+   * (issue #8) - instead of always the raw 24-hour "HH:MM". */
+  private clock(hms: string): string {
+    return formatClock(hms, usesAmPm(this.hass?.locale));
+  }
+
+  /**
+   * HA's own time picker rather than a native <input type="time">: the
+   * native one shows 12- or 24-hour from the *browser's* locale, which can
+   * disagree with the Time format the user picked in their HA profile
+   * (issue #8). ha-time-input reads that profile setting. Drafts stay
+   * "HH:MM"; the picker always reports "HH:MM:SS". A cleared field is
+   * ignored (keeps the last time) so a block can never be saved without one.
+   */
+  private renderTimeInput(value: string, label: string, onChange: (hhmm: string) => void): TemplateResult {
+    return html`
+      <ha-selector
+        class="time-input"
+        .hass=${this.hass}
+        .selector=${{ time: { no_second: true } }}
+        .value=${`${value}:00`}
+        .label=${label}
+        .required=${true}
+        @value-changed=${(e: CustomEvent<{ value?: string }>) => {
+          const v = e.detail?.value;
+          if (typeof v === "string" && /^\d{2}:\d{2}/.test(v)) onChange(v.slice(0, 5));
+        }}
+      ></ha-selector>
+    `;
+  }
+
   private renderGroupChip(record: ScheduleRecord, group: GroupedBlock): TemplateResult {
     const isEditing =
       this.editingGroup?.scheduleId === record.id &&
@@ -559,21 +594,9 @@ export class ScheduleEditorCard extends LitElement {
     if (isEditing) {
       return html`
         <div class="block-chip editing">
-          <input
-            type="time"
-            aria-label="Start time"
-            .value=${this.editBlockDraft.from}
-            @change=${(e: Event) =>
-              (this.editBlockDraft = { ...this.editBlockDraft, from: (e.target as HTMLInputElement).value })}
-          />
+          ${this.renderTimeInput(this.editBlockDraft.from, "Start", (from) => (this.editBlockDraft = { ...this.editBlockDraft, from }))}
           <span>–</span>
-          <input
-            type="time"
-            aria-label="End time"
-            .value=${this.editBlockDraft.to}
-            @change=${(e: Event) =>
-              (this.editBlockDraft = { ...this.editBlockDraft, to: (e.target as HTMLInputElement).value })}
-          />
+          ${this.renderTimeInput(this.editBlockDraft.to, "End", (to) => (this.editBlockDraft = { ...this.editBlockDraft, to }))}
           <button title="Save" aria-label="Save" @click=${() => this.handleSaveEditGroup(record, group)}>✓</button>
           <button title="Cancel" aria-label="Cancel" @click=${() => this.handleCancelEditGroup()}>×</button>
           ${pills}
@@ -586,15 +609,15 @@ export class ScheduleEditorCard extends LitElement {
         <button
           class="chip-text"
           title="Click to edit time"
-          aria-label="Edit block ${group.from.slice(0, 5)} to ${group.to.slice(0, 5)}"
+          aria-label="Edit block ${this.clock(group.from)} to ${this.clock(group.to)}"
           @click=${() => this.handleStartEditGroup(record, group)}
         >
-          ${group.from.slice(0, 5)}–${group.to.slice(0, 5)}
+          ${this.clock(group.from)}–${this.clock(group.to)}
         </button>
         ${pills}
         <button
           title="Delete"
-          aria-label="Delete block ${group.from.slice(0, 5)} to ${group.to.slice(0, 5)}"
+          aria-label="Delete block ${this.clock(group.from)} to ${this.clock(group.to)}"
           @click=${() => this.handleDeleteGroup(record, group)}
         >
           ×
@@ -604,24 +627,20 @@ export class ScheduleEditorCard extends LitElement {
   }
 
   private renderAddGroupForm(record: ScheduleRecord): TemplateResult {
+    if (this.addingFor !== record.id) {
+      return html`
+        <button class="add-block-toggle" @click=${() => (this.addingFor = record.id)}>+ Add block</button>
+      `;
+    }
     const draft = this.draftFor(record.id);
     return html`
       <div class="add-block">
-        <input
-          type="time"
-          aria-label="New block start time"
-          .value=${draft.from}
-          @change=${(e: Event) => this.updateDraftTime(record.id, { from: (e.target as HTMLInputElement).value })}
-        />
+        ${this.renderTimeInput(draft.from, "Start", (from) => this.updateDraftTime(record.id, { from }))}
         <span>to</span>
-        <input
-          type="time"
-          aria-label="New block end time"
-          .value=${draft.to}
-          @change=${(e: Event) => this.updateDraftTime(record.id, { to: (e.target as HTMLInputElement).value })}
-        />
+        ${this.renderTimeInput(draft.to, "End", (to) => this.updateDraftTime(record.id, { to }))}
         ${this.renderDayPills([...draft.days], (day) => this.toggleDraftDay(record.id, day))}
-        <mwc-button @click=${() => this.handleAddGroup(record)}>+ Add</mwc-button>
+        <mwc-button @click=${() => this.handleAddGroup(record)}>Add</mwc-button>
+        <mwc-button @click=${() => (this.addingFor = null)}>Cancel</mwc-button>
       </div>
     `;
   }
@@ -640,7 +659,7 @@ export class ScheduleEditorCard extends LitElement {
               <div
                 class="block"
                 style="left:${percentOfDay(b.from)}%; width:${percentOfDay(b.to) - percentOfDay(b.from)}%"
-                title="${b.from}–${b.to}"
+                title="${this.clock(b.from)}–${this.clock(b.to)}"
               ></div>
             `
           )}
@@ -803,11 +822,13 @@ export class ScheduleEditorCard extends LitElement {
       color: var(--secondary-text-color);
     }
     .block-chip.editing {
+      flex-wrap: wrap;
       padding: 2px 6px;
       gap: 6px;
     }
-    .block-chip.editing input[type="time"] {
-      font-size: 0.85em;
+    .block-chip.editing .time-input,
+    .add-block .time-input {
+      display: inline-block;
     }
     .day-pills {
       display: flex;
@@ -832,9 +853,19 @@ export class ScheduleEditorCard extends LitElement {
     }
     .add-block {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 4px;
       font-size: 0.85em;
+    }
+    .add-block-toggle {
+      border: none;
+      background: none;
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.85em;
+      color: var(--primary-color);
+      padding: 4px 0;
     }
     .days {
       display: flex;

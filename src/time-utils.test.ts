@@ -4,11 +4,14 @@ import {
   blocksOverlap,
   currentMinutesInZone,
   dateLabelForOffset,
+  formatClock,
+  formatHourAxis,
   hasOverlap,
   minutesToHM,
   percentOfDay,
   todayWeekdayInZone,
   toMinutes,
+  usesAmPm,
 } from "./time-utils";
 
 describe("toMinutes", () => {
@@ -132,5 +135,45 @@ describe("dateLabelForOffset", () => {
   it("handles negative offsets and year rollover", () => {
     const date = new Date("2026-01-01T12:00:00Z");
     expect(dateLabelForOffset("UTC", -1, date)).toBe("Dec 31");
+  });
+});
+
+describe("usesAmPm (issue #8)", () => {
+  it("honours an explicit 12/24 profile setting regardless of language", () => {
+    expect(usesAmPm({ language: "en", time_format: "24" })).toBe(false);
+    expect(usesAmPm({ language: "de", time_format: "12" })).toBe(true);
+  });
+  it("follows the profile language by default", () => {
+    expect(usesAmPm({ language: "en-US", time_format: "language" })).toBe(true);
+    expect(usesAmPm({ language: "de", time_format: "language" })).toBe(false);
+    expect(usesAmPm({ language: "bg" })).toBe(false);
+  });
+  it("survives a bad language tag", () => {
+    expect(typeof usesAmPm({ language: "not a tag!!", time_format: "language" })).toBe("boolean");
+  });
+});
+
+describe("formatClock", () => {
+  it("formats 24-hour", () => {
+    expect(formatClock("07:05:00", false)).toBe("07:05");
+    expect(formatClock("19:30", false)).toBe("19:30");
+    expect(formatClock("00:00:00", false)).toBe("00:00");
+    expect(formatClock("24:00:00", false)).toBe("24:00");
+  });
+  it("formats 12-hour", () => {
+    expect(formatClock("07:05:00", true)).toBe("7:05 AM");
+    expect(formatClock("12:00:00", true)).toBe("12:00 PM");
+    expect(formatClock("19:30:00", true)).toBe("7:30 PM");
+    expect(formatClock("00:15:00", true)).toBe("12:15 AM");
+    expect(formatClock("24:00:00", true)).toBe("12:00 AM");
+  });
+});
+
+describe("formatHourAxis", () => {
+  it("formats both styles", () => {
+    expect(formatHourAxis(0, true)).toBe("12am");
+    expect(formatHourAxis(15, true)).toBe("3pm");
+    expect(formatHourAxis(0, false)).toBe("00:00");
+    expect(formatHourAxis(15, false)).toBe("15:00");
   });
 });

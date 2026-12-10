@@ -84,7 +84,8 @@ export interface HomeAssistant {
   };
   callApi: <T = unknown>(method: string, path: string, parameters?: unknown) => Promise<T>;
   callService: (domain: string, service: string, serviceData?: Record<string, unknown>) => Promise<unknown>;
-  locale?: { language?: string };
+  /** User profile settings; time_format is "language" | "system" | "12" | "24". */
+  locale?: { language?: string; time_format?: string };
   /** hass.config.time_zone is the server's configured timezone (Settings ->
    * System -> General) - schedule blocks are evaluated against this, not
    * the browser's own timezone. See currentMinutesInZone/todayWeekdayInZone

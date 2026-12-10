@@ -7,9 +7,12 @@ import {
   addDaysToWeekday,
   currentMinutesInZone,
   dateLabelForOffset,
+  formatClock,
+  formatHourAxis,
   percentOfDay,
   todayWeekdayInZone,
   toMinutes,
+  usesAmPm,
 } from "./time-utils";
 
 const WEEKDAY_FULL_LABEL: Record<Weekday, string> = {
@@ -23,18 +26,13 @@ const WEEKDAY_FULL_LABEL: Record<Weekday, string> = {
 };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-function formatHourLabel(hour: number): string {
-  const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12}${hour < 12 ? "am" : "pm"}`;
-}
-
-function formatTimeLabel(date: Date, timeZone: string | undefined): string {
+function formatTimeLabel(date: Date, timeZone: string | undefined, amPm: boolean): string {
   const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   return new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
-    hour: "numeric",
+    hour: amPm ? "numeric" : "2-digit",
     minute: "2-digit",
-    hour12: true,
+    hourCycle: amPm ? "h12" : "h23",
   }).format(date);
 }
 
@@ -152,6 +150,11 @@ export class ScheduleTimelineCard extends LitElement {
     return `${WEEKDAY_FULL_LABEL[viewedWeekday]} · ${dateText}`;
   }
 
+  /** 12- vs 24-hour, from the user's HA profile (issue #8). */
+  private get amPm(): boolean {
+    return usesAmPm(this.hass?.locale);
+  }
+
   render(): TemplateResult {
     if (this.loading) {
       return html`<ha-card><div class="pad">Loading timeline…</div></ha-card>`;
@@ -187,7 +190,7 @@ export class ScheduleTimelineCard extends LitElement {
                     ${HOURS.map(
                       (h) => html`
                         <div class="hour-tick" style="left:${(h / 24) * 100}%">
-                          ${h % 3 === 0 ? html`<span class="hour-label">${formatHourLabel(h)}</span>` : nothing}
+                          ${h % 3 === 0 ? html`<span class="hour-label">${formatHourAxis(h, this.amPm)}</span>` : nothing}
                         </div>
                       `
                     )}
@@ -202,7 +205,7 @@ export class ScheduleTimelineCard extends LitElement {
                     ? html`
                         <div class="now-line" aria-hidden="true" style="left:${nowPct}%"></div>
                         <div class="now-label" style="left:${nowPct}%">
-                          Now, ${formatTimeLabel(new Date(), this.hass?.config?.time_zone)}
+                          Now, ${formatTimeLabel(new Date(), this.hass?.config?.time_zone, this.amPm)}
                         </div>
                       `
                     : nothing}
@@ -235,7 +238,7 @@ export class ScheduleTimelineCard extends LitElement {
             <div
               class="track-block ${active ? "active" : ""}"
               style="left:${percentOfDay(b.from)}%; width:${percentOfDay(b.to) - percentOfDay(b.from)}%; background:${color}"
-              title="${b.from.slice(0, 5)}–${b.to.slice(0, 5)}"
+              title="${formatClock(b.from, this.amPm)}–${formatClock(b.to, this.amPm)}"
             ></div>
           `;
         })}

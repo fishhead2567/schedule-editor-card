@@ -1137,6 +1137,36 @@ automation logic actually ran, only what the entity's state already was):
   confirmed working end to end, not just plausible from reading the
   Jinja.
 
+### Milestone 13 — 12/24-hour time from the HA profile, issue #8 (done 2026-12-10, unreleased)
+
+**Problem:** the editor's chips were always 24-hour `HH:MM`, the timeline
+was always `6am`/`11:20 AM` (hardcoded `en-US`, `hour12: true`), and the
+editor's native `<input type="time">` picked 12/24 from the *browser's*
+locale - three different answers, none of them the user's HA profile
+setting.
+
+**Fix:** `usesAmPm(hass.locale)` in `time-utils.ts` mirrors the frontend's
+own `useAmPm` (`time_format` "12"/"24" explicit; "language" uses the
+profile language; "system" the browser) and drives `formatClock` (chips,
+tooltips) and `formatHourAxis` / the now-label (timeline). The native time
+inputs are replaced with `<ha-selector selector={time: {no_second: true}}>`
+(HA's `ha-time-input`, which reads the same profile setting). Drafts stay
+`HH:MM`; the picker always reports `HH:MM:SS`; a cleared picker is ignored.
+
+**Layout trade-off:** `ha-time-input` is far taller than a native input,
+so rendering an add row under every schedule doubled the card's height
+and pushed "Add" off the card's edge. The add row is now behind a
+"+ Add block" toggle, open for one schedule at a time, and both the add
+row and the editing chip `flex-wrap`.
+
+**Verified** on the dev instance (HA 2026.9.1) with Puppeteer, flipping
+the dev user's profile between "12" and "24" via
+`frontend/set_user_data` key `language`: chips `12:00 AM–4:00 AM` vs
+`00:00–04:00`; picker `format` 12 vs 24; axis `12am…9pm` vs `00:00…21:00`;
+now-label `11:21 AM` vs `11:22`. Gotcha: HA's frontend did one full
+reload a few seconds after first load in the headless session - load the
+page twice and wait before clicking, or handles go stale.
+
 ## Testing strategy
 
 Matches how HACS frontend cards are actually tested in practice (there is
