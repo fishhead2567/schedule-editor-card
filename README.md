@@ -84,6 +84,23 @@ blocks are evaluated server-side in that zone, so a viewer in a different
 timezone than the server still sees the correct state rather than a
 locally-shifted one.
 
+### Languages
+
+The cards follow the language in your Home Assistant profile. Bundled
+translations: English, French (`fr`), Polish (`pl`). Weekday names and
+dates use your browser's built-in formatting for that language, so they're
+localized even for languages without a translation file; the rest of the
+text falls back to English.
+
+**Adding a language:** copy
+[`src/localize/languages/en.json`](src/localize/languages/en.json) to
+`<language code>.json` (the code Home Assistant uses, e.g. `de`, `pt-BR`),
+translate the values, keep every `{placeholder}` as is, register the file
+in [`src/localize/localize.ts`](src/localize/localize.ts), and open a pull
+request. Plural keys (`….one` / `….other`) can use whichever plural forms
+your language has (`few`, `many`, …). `npm test` checks the file has every
+key and placeholder.
+
 ## Controlling entities from a schedule
 
 A `schedule` entity by itself is just a weekly on/off signal — something

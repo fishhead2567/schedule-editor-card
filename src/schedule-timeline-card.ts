@@ -14,16 +14,8 @@ import {
   toMinutes,
   usesAmPm,
 } from "./time-utils";
+import { dateLanguage, localize, TranslationKey, weekdayName } from "./localize/localize";
 
-const WEEKDAY_FULL_LABEL: Record<Weekday, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
-};
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 function formatTimeLabel(date: Date, timeZone: string | undefined, amPm: boolean): string {
@@ -141,13 +133,17 @@ export class ScheduleTimelineCard extends LitElement {
     this.dayOffset = 0;
   }
 
+  private t(key: TranslationKey, vars?: Record<string, string | number>): string {
+    return localize(this.hass, key, vars);
+  }
+
   private dateLabel(): string {
-    const dateText = dateLabelForOffset(this.hass?.config?.time_zone, this.dayOffset);
-    if (this.dayOffset === 0) return `Today · ${dateText}`;
-    if (this.dayOffset === 1) return `Tomorrow · ${dateText}`;
-    if (this.dayOffset === -1) return `Yesterday · ${dateText}`;
+    const dateText = dateLabelForOffset(this.hass?.config?.time_zone, this.dayOffset, new Date(), dateLanguage(this.hass));
+    if (this.dayOffset === 0) return `${this.t("timeline.today")} · ${dateText}`;
+    if (this.dayOffset === 1) return `${this.t("timeline.tomorrow")} · ${dateText}`;
+    if (this.dayOffset === -1) return `${this.t("timeline.yesterday")} · ${dateText}`;
     const viewedWeekday = addDaysToWeekday(this.actualTodayWeekday, this.dayOffset);
-    return `${WEEKDAY_FULL_LABEL[viewedWeekday]} · ${dateText}`;
+    return `${weekdayName(this.hass, viewedWeekday, "long")} · ${dateText}`;
   }
 
   /** 12- vs 24-hour, from the user's HA profile (issue #8). */
@@ -157,7 +153,7 @@ export class ScheduleTimelineCard extends LitElement {
 
   render(): TemplateResult {
     if (this.loading) {
-      return html`<ha-card><div class="pad">Loading timeline…</div></ha-card>`;
+      return html`<ha-card><div class="pad">${this.t("timeline.loading")}</div></ha-card>`;
     }
     const isToday = this.dayOffset === 0;
     const viewedWeekday = addDaysToWeekday(this.actualTodayWeekday, this.dayOffset);
@@ -166,22 +162,22 @@ export class ScheduleTimelineCard extends LitElement {
       <ha-card>
         <div class="header">
           <div class="title-group">
-            <div class="title">${this.config.title ?? "Timeline"}</div>
+            <div class="title">${this.config.title ?? this.t("timeline.title_default")}</div>
             <div class="subtitle">
-              <ha-icon-button label="Previous day" @click=${() => this.changeDay(-1)}>
+              <ha-icon-button .label=${this.t("timeline.previous_day")} @click=${() => this.changeDay(-1)}>
                 <ha-icon icon="mdi:chevron-left"></ha-icon>
               </ha-icon-button>
               <span class="date-label">${this.dateLabel()}</span>
-              <ha-icon-button label="Next day" @click=${() => this.changeDay(1)}>
+              <ha-icon-button .label=${this.t("timeline.next_day")} @click=${() => this.changeDay(1)}>
                 <ha-icon icon="mdi:chevron-right"></ha-icon>
               </ha-icon-button>
-              ${!isToday ? html`<button class="today-link" @click=${() => this.goToday()}>Today</button>` : nothing}
+              ${!isToday ? html`<button class="today-link" @click=${() => this.goToday()}>${this.t("timeline.today")}</button>` : nothing}
             </div>
           </div>
         </div>
         ${this.error ? html`<div class="error">${this.error}</div>` : nothing}
         ${this.schedules.length === 0
-          ? html`<div class="pad">No schedules yet.</div>`
+          ? html`<div class="pad">${this.t("common.no_schedules")}</div>`
           : html`
               <div class="chart-wrapper">
                 <div class="chart">
@@ -205,7 +201,7 @@ export class ScheduleTimelineCard extends LitElement {
                     ? html`
                         <div class="now-line" aria-hidden="true" style="left:${nowPct}%"></div>
                         <div class="now-label" style="left:${nowPct}%">
-                          Now, ${formatTimeLabel(new Date(), this.hass?.config?.time_zone, this.amPm)}
+                          ${this.t("timeline.now_at", { time: formatTimeLabel(new Date(), this.hass?.config?.time_zone, this.amPm) })}
                         </div>
                       `
                     : nothing}
