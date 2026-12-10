@@ -1167,6 +1167,27 @@ now-label `11:21 AM` vs `11:22`. Gotcha: HA's frontend did one full
 reload a few seconds after first load in the headless session - load the
 page twice and wait before clicking, or handles go stale.
 
+### Milestone 14 — Translations, issue #7 (in progress 2026-12-10)
+
+Standard custom-card pattern (HA's translation pipeline doesn't cover
+cards): bundled `src/localize/languages/<code>.json` + `localize(hass,
+key, vars)` choosing `hass.locale.language` → base language → English.
+Plurals via `Intl.PluralRules` categories (`localizePlural`). Weekday and
+date names come from `Intl` in the profile language (works for every
+language, no file needed); only the two-letter day pills are in the JSON,
+since Intl has no two-letter style. `localize.test.ts` enforces key,
+plural `.other` and `{placeholder}` parity with `en.json`.
+
+First languages: French and Polish, drafted here; the #7 participants
+are being asked to review them (Elu43 volunteered French). Card-picker name/description (`window.customCards`)
+stay English - registered before `hass` exists.
+
+Verified on the dev instance in en/fr/pl (screenshots): English output
+unchanged; fr/pl translate card text, day pills, date label
+("10 déc." / "10 gru") and default to 24-hour via the language.
+
+Not done: ordering day pills by the profile's first weekday.
+
 ## Testing strategy
 
 Matches how HACS frontend cards are actually tested in practice (there is

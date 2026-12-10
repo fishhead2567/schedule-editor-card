@@ -5,26 +5,7 @@ import { createSchedule, daysOf, deleteSchedule, errorMessage, groupedBlocks, li
 import { deleteBinding, getBinding, saveBinding } from "./automation-api";
 import { DEFAULT_COLOR, getColors, setColor } from "./user-data-api";
 import { currentMinutesInZone, formatClock, hasOverlap, percentOfDay, todayWeekdayInZone, toMinutes, usesAmPm } from "./time-utils";
-
-const DAY_LABEL: Record<Weekday, string> = {
-  monday: "Mon",
-  tuesday: "Tue",
-  wednesday: "Wed",
-  thursday: "Thu",
-  friday: "Fri",
-  saturday: "Sat",
-  sunday: "Sun",
-};
-
-const DAY_PILL_LABEL: Record<Weekday, string> = {
-  monday: "Mo",
-  tuesday: "Tu",
-  wednesday: "We",
-  thursday: "Th",
-  friday: "Fr",
-  saturday: "Sa",
-  sunday: "Su",
-};
+import { dayPill, localize, localizePlural, TranslationKey, weekdayName } from "./localize/localize";
 
 interface NewGroupDraft {
   from: string;
@@ -152,6 +133,14 @@ export class ScheduleEditorCard extends LitElement {
     this.bindings = next;
   }
 
+  private t(key: TranslationKey, vars?: Record<string, string | number>): string {
+    return localize(this.hass, key, vars);
+  }
+
+  private dayName(day: Weekday): string {
+    return weekdayName(this.hass, day, "short");
+  }
+
   private entityIdFor(scheduleId: string): string {
     return `schedule.${scheduleId}`;
   }
@@ -250,7 +239,7 @@ export class ScheduleEditorCard extends LitElement {
   }
 
   private async handleAddSchedule(): Promise<void> {
-    const name = window.prompt("Name for the new schedule?");
+    const name = window.prompt(this.t("editor.prompt_new_name"));
     if (!name) return;
     try {
       const created = await createSchedule(this.hass, name, "mdi:calendar-clock", emptyDays());
@@ -261,7 +250,7 @@ export class ScheduleEditorCard extends LitElement {
   }
 
   private async handleDuplicate(record: ScheduleRecord): Promise<void> {
-    const name = window.prompt("Name for the duplicate?", `${record.name} copy`);
+    const name = window.prompt(this.t("editor.prompt_duplicate_name"), this.t("editor.duplicate_default_name", { name: record.name }));
     if (!name) return;
     try {
       const created = await createSchedule(this.hass, name, record.icon, daysOf(record));
@@ -272,7 +261,7 @@ export class ScheduleEditorCard extends LitElement {
   }
 
   private async handleDelete(record: ScheduleRecord): Promise<void> {
-    if (!window.confirm(`Delete "${record.name}"? This cannot be undone.`)) return;
+    if (!window.confirm(this.t("editor.confirm_delete", { name: record.name }))) return;
     try {
       // Delete the bound automation first (if any) - an orphaned automation
       // pointing at a since-deleted schedule entity would silently do
@@ -309,7 +298,7 @@ export class ScheduleEditorCard extends LitElement {
     const from = `${this.editBlockDraft.from}:00`;
     const to = `${this.editBlockDraft.to}:00`;
     if (toMinutes(from) >= toMinutes(to)) {
-      this.error = "Start time must be before end time.";
+      this.error = this.t("editor.error_start_before_end");
       return;
     }
     const newDays = daysOf(record);
@@ -317,7 +306,7 @@ export class ScheduleEditorCard extends LitElement {
       const withoutOld = newDays[day].filter((b) => blockKey(b.from, b.to) !== blockKey(group.from, group.to));
       const candidate = [...withoutOld, { from, to }];
       if (hasOverlap(candidate)) {
-        this.error = `That time overlaps an existing block on ${DAY_LABEL[day]}.`;
+        this.error = this.t("editor.error_overlap", { day: this.dayName(day) });
         return;
       }
       newDays[day] = candidate;
@@ -345,7 +334,7 @@ export class ScheduleEditorCard extends LitElement {
     } else {
       nextForDay = [...days[day], { from: group.from, to: group.to }];
       if (hasOverlap(nextForDay)) {
-        this.error = `That time overlaps an existing block on ${DAY_LABEL[day]}.`;
+        this.error = this.t("editor.error_overlap", { day: this.dayName(day) });
         return;
       }
     }
@@ -359,18 +348,18 @@ export class ScheduleEditorCard extends LitElement {
     const from = `${draft.from}:00`;
     const to = `${draft.to}:00`;
     if (toMinutes(from) >= toMinutes(to)) {
-      this.error = "Start time must be before end time.";
+      this.error = this.t("editor.error_start_before_end");
       return;
     }
     if (draft.days.size === 0) {
-      this.error = "Pick at least one day.";
+      this.error = this.t("editor.error_pick_day");
       return;
     }
     const newDays = daysOf(record);
     for (const day of draft.days) {
       const candidate = [...newDays[day], { from, to }];
       if (hasOverlap(candidate)) {
-        this.error = `That time overlaps an existing block on ${DAY_LABEL[day]}.`;
+        this.error = this.t("editor.error_overlap", { day: this.dayName(day) });
         return;
       }
       newDays[day] = candidate;
@@ -383,17 +372,17 @@ export class ScheduleEditorCard extends LitElement {
 
   render(): TemplateResult {
     if (this.loading) {
-      return html`<ha-card><div class="pad">Loading schedules…</div></ha-card>`;
+      return html`<ha-card><div class="pad">${this.t("editor.loading")}</div></ha-card>`;
     }
     return html`
       <ha-card>
         <div class="header">
-          <div class="title">${this.config.title ?? "Schedules"}</div>
-          <mwc-button @click=${this.handleAddSchedule}>+ New schedule</mwc-button>
+          <div class="title">${this.config.title ?? this.t("editor.title_default")}</div>
+          <mwc-button @click=${this.handleAddSchedule}>${this.t("editor.new_schedule")}</mwc-button>
         </div>
         ${this.error ? html`<div class="error">${this.error}</div>` : nothing}
         ${this.schedules.length === 0
-          ? html`<div class="pad">No schedules yet.</div>`
+          ? html`<div class="pad">${this.t("common.no_schedules")}</div>`
           : this.schedules.map((record) => this.renderSchedule(record))}
       </ha-card>
     `;
@@ -410,41 +399,41 @@ export class ScheduleEditorCard extends LitElement {
       <div class="schedule">
         <div class="schedule-header">
           <ha-icon-button
-            .label=${expanded ? "Hide weekly view" : "Show weekly view"}
+            .label=${expanded ? this.t("editor.hide_weekly") : this.t("editor.show_weekly")}
             @click=${() => this.toggleTimeline(record.id)}
           >
             <ha-icon icon=${expanded ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
           </ha-icon-button>
           <button
             class="icon-button"
-            aria-label="Change icon"
-            title="Change icon"
+            aria-label=${this.t("editor.change_icon")}
+            title=${this.t("editor.change_icon")}
             @click=${() => this.toggleIconEditor(record.id)}
           >
             <ha-icon icon=${record.icon || "mdi:calendar-clock"}></ha-icon>
           </button>
           <span class="name">${record.name}</span>
-          <span class="pill ${isOn ? "on" : "off"}">${isOn ? "Active now" : "Idle"}</span>
+          <span class="pill ${isOn ? "on" : "off"}">${isOn ? this.t("editor.state_active") : this.t("editor.state_idle")}</span>
           <span class="spacer"></span>
-          <label class="color-swatch" title="Change color" style="background:${this.colorOf(record.id)}">
+          <label class="color-swatch" title=${this.t("editor.change_color")} style="background:${this.colorOf(record.id)}">
             <input
               type="color"
-              aria-label="Change color"
+              aria-label=${this.t("editor.change_color")}
               .value=${this.colorOf(record.id)}
               @input=${(e: Event) => this.handleColorChange(record.id, (e.target as HTMLInputElement).value)}
             />
           </label>
           <ha-icon-button
-            .label=${boundCount > 0 ? `Controls ${boundCount} ${boundCount === 1 ? "target" : "targets"}` : "Controls: none set"}
+            .label=${boundCount > 0 ? localizePlural(this.hass, "editor.controls_count", boundCount) : this.t("editor.controls_none")}
             class=${boundCount > 0 ? "has-binding" : ""}
             @click=${() => this.toggleBindingPanel(record.id)}
           >
             <ha-icon icon="mdi:power-plug-outline"></ha-icon>
           </ha-icon-button>
-          <ha-icon-button @click=${() => this.handleDuplicate(record)} label="Duplicate">
+          <ha-icon-button @click=${() => this.handleDuplicate(record)} .label=${this.t("editor.duplicate")}>
             <ha-icon icon="mdi:content-copy"></ha-icon>
           </ha-icon-button>
-          <ha-icon-button @click=${() => this.handleDelete(record)} label="Delete">
+          <ha-icon-button @click=${() => this.handleDelete(record)} .label=${this.t("editor.delete")}>
             <ha-icon icon="mdi:delete"></ha-icon>
           </ha-icon-button>
         </div>
@@ -454,7 +443,7 @@ export class ScheduleEditorCard extends LitElement {
 
         <div class="block-list">
           ${groups.length === 0
-            ? html`<div class="muted">No blocks yet.</div>`
+            ? html`<div class="muted">${this.t("editor.no_blocks")}</div>`
             : groups.map((g) => this.renderGroupChip(record, g))}
           ${this.renderAddGroupForm(record)}
         </div>
@@ -482,7 +471,7 @@ export class ScheduleEditorCard extends LitElement {
   private renderBindingPanel(record: ScheduleRecord): TemplateResult {
     const binding = this.bindings[record.id];
     if (binding === undefined) {
-      return html`<div class="binding-panel muted">Loading controls…</div>`;
+      return html`<div class="binding-panel muted">${this.t("editor.loading_controls")}</div>`;
     }
     const entities = binding?.entities ?? { entity_id: [] };
     const recheck = binding?.recheckMinutes ?? 0;
@@ -490,7 +479,7 @@ export class ScheduleEditorCard extends LitElement {
     return html`
       <div class="binding-panel">
         <div class="binding-row">
-          <span class="binding-label">Controls</span>
+          <span class="binding-label">${this.t("editor.controls")}</span>
           <ha-selector
             .hass=${this.hass}
             .selector=${{ target: { entity: { domain: ["switch", "light"] } } }}
@@ -500,7 +489,7 @@ export class ScheduleEditorCard extends LitElement {
           ></ha-selector>
         </div>
         <div class="binding-row">
-          <span class="binding-label">Force off while</span>
+          <span class="binding-label">${this.t("editor.force_off_while")}</span>
           <ha-selector
             .hass=${this.hass}
             .selector=${{ entity: { domain: ["binary_sensor", "input_boolean"], multiple: true } }}
@@ -511,20 +500,20 @@ export class ScheduleEditorCard extends LitElement {
         </div>
         <div class="binding-row" ?hidden=${conditionEntities.length === 0}>
           <span class="binding-label"></span>
-          <span class="muted">on, regardless of the schedule (e.g. "humidity too high")</span>
+          <span class="muted">${this.t("editor.force_off_hint")}</span>
         </div>
         <div class="binding-row">
-          <span class="binding-label">Recheck every</span>
+          <span class="binding-label">${this.t("editor.recheck_every")}</span>
           <input
             type="number"
-            aria-label="Recheck interval in minutes, 0 for only at transitions and startup"
+            aria-label=${this.t("editor.recheck_aria")}
             min="0"
             max="60"
             .value=${String(recheck)}
             @change=${(e: Event) =>
               this.handleBindingChange(record, { recheckMinutes: Number((e.target as HTMLInputElement).value) })}
           />
-          <span class="muted">min (0 = only at transitions/startup)</span>
+          <span class="muted">${this.t("editor.recheck_hint")}</span>
         </div>
       </div>
     `;
@@ -540,12 +529,12 @@ export class ScheduleEditorCard extends LitElement {
           (d) => html`
             <button
               class="day-pill ${activeDays.includes(d) ? "on" : ""}"
-              title=${DAY_LABEL[d]}
-              aria-label=${DAY_LABEL[d]}
+              title=${this.dayName(d)}
+              aria-label=${this.dayName(d)}
               aria-pressed=${activeDays.includes(d)}
               @click=${() => onToggle(d)}
             >
-              ${DAY_PILL_LABEL[d]}
+              ${dayPill(this.hass, d)}
             </button>
           `
         )}
@@ -594,11 +583,11 @@ export class ScheduleEditorCard extends LitElement {
     if (isEditing) {
       return html`
         <div class="block-chip editing">
-          ${this.renderTimeInput(this.editBlockDraft.from, "Start", (from) => (this.editBlockDraft = { ...this.editBlockDraft, from }))}
+          ${this.renderTimeInput(this.editBlockDraft.from, this.t("editor.start"), (from) => (this.editBlockDraft = { ...this.editBlockDraft, from }))}
           <span>–</span>
-          ${this.renderTimeInput(this.editBlockDraft.to, "End", (to) => (this.editBlockDraft = { ...this.editBlockDraft, to }))}
-          <button title="Save" aria-label="Save" @click=${() => this.handleSaveEditGroup(record, group)}>✓</button>
-          <button title="Cancel" aria-label="Cancel" @click=${() => this.handleCancelEditGroup()}>×</button>
+          ${this.renderTimeInput(this.editBlockDraft.to, this.t("editor.end"), (to) => (this.editBlockDraft = { ...this.editBlockDraft, to }))}
+          <button title=${this.t("editor.save")} aria-label=${this.t("editor.save")} @click=${() => this.handleSaveEditGroup(record, group)}>✓</button>
+          <button title=${this.t("editor.cancel")} aria-label=${this.t("editor.cancel")} @click=${() => this.handleCancelEditGroup()}>×</button>
           ${pills}
         </div>
       `;
@@ -608,16 +597,16 @@ export class ScheduleEditorCard extends LitElement {
       <div class="block-chip">
         <button
           class="chip-text"
-          title="Click to edit time"
-          aria-label="Edit block ${this.clock(group.from)} to ${this.clock(group.to)}"
+          title=${this.t("editor.click_to_edit")}
+          aria-label=${this.t("editor.edit_block", { from: this.clock(group.from), to: this.clock(group.to) })}
           @click=${() => this.handleStartEditGroup(record, group)}
         >
           ${this.clock(group.from)}–${this.clock(group.to)}
         </button>
         ${pills}
         <button
-          title="Delete"
-          aria-label="Delete block ${this.clock(group.from)} to ${this.clock(group.to)}"
+          title=${this.t("editor.delete")}
+          aria-label=${this.t("editor.delete_block", { from: this.clock(group.from), to: this.clock(group.to) })}
           @click=${() => this.handleDeleteGroup(record, group)}
         >
           ×
@@ -629,18 +618,18 @@ export class ScheduleEditorCard extends LitElement {
   private renderAddGroupForm(record: ScheduleRecord): TemplateResult {
     if (this.addingFor !== record.id) {
       return html`
-        <button class="add-block-toggle" @click=${() => (this.addingFor = record.id)}>+ Add block</button>
+        <button class="add-block-toggle" @click=${() => (this.addingFor = record.id)}>${this.t("editor.add_block")}</button>
       `;
     }
     const draft = this.draftFor(record.id);
     return html`
       <div class="add-block">
-        ${this.renderTimeInput(draft.from, "Start", (from) => this.updateDraftTime(record.id, { from }))}
-        <span>to</span>
-        ${this.renderTimeInput(draft.to, "End", (to) => this.updateDraftTime(record.id, { to }))}
+        ${this.renderTimeInput(draft.from, this.t("editor.start"), (from) => this.updateDraftTime(record.id, { from }))}
+        <span>${this.t("editor.to")}</span>
+        ${this.renderTimeInput(draft.to, this.t("editor.end"), (to) => this.updateDraftTime(record.id, { to }))}
         ${this.renderDayPills([...draft.days], (day) => this.toggleDraftDay(record.id, day))}
-        <mwc-button @click=${() => this.handleAddGroup(record)}>Add</mwc-button>
-        <mwc-button @click=${() => (this.addingFor = null)}>Cancel</mwc-button>
+        <mwc-button @click=${() => this.handleAddGroup(record)}>${this.t("editor.add")}</mwc-button>
+        <mwc-button @click=${() => (this.addingFor = null)}>${this.t("editor.cancel")}</mwc-button>
       </div>
     `;
   }
@@ -652,7 +641,7 @@ export class ScheduleEditorCard extends LitElement {
 
     return html`
       <div class="day-row">
-        <div class="day-label">${DAY_LABEL[day]}</div>
+        <div class="day-label">${this.dayName(day)}</div>
         <div class="timeline">
           ${blocks.map(
             (b) => html`
@@ -665,7 +654,7 @@ export class ScheduleEditorCard extends LitElement {
           )}
           ${isToday
             ? html`
-                <div class="now-marker" style="left:${nowPct}%" title="Now" aria-hidden="true"></div>
+                <div class="now-marker" style="left:${nowPct}%" title=${this.t("common.now")} aria-hidden="true"></div>
                 <div class="now-line" style="left:${nowPct}%" aria-hidden="true"></div>
               `
             : nothing}

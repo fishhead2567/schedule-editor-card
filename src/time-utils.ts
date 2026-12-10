@@ -91,7 +91,12 @@ export function addDaysToWeekday(weekday: Weekday, offset: number): Weekday {
  * (never converted through any real timezone) to get correct month/year
  * rollovers for free from the platform Date implementation.
  */
-export function dateLabelForOffset(timeZone: string | undefined, offset: number, now = new Date()): string {
+export function dateLabelForOffset(
+  timeZone: string | undefined,
+  offset: number,
+  now = new Date(),
+  language: string | undefined = "en-US"
+): string {
   const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
@@ -101,7 +106,7 @@ export function dateLabelForOffset(timeZone: string | undefined, offset: number,
   }).formatToParts(now);
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const scratch = new Date(Date.UTC(get("year"), get("month") - 1, get("day") + offset));
-  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(scratch);
+  return new Intl.DateTimeFormat(language, { timeZone: "UTC", month: "short", day: "numeric" }).format(scratch);
 }
 
 /** The user's HA profile "Time format" (Settings -> Profile). Same values

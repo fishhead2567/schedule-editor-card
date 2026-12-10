@@ -1,6 +1,7 @@
 import { LitElement, html, css, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CardConfig, HomeAssistant } from "./types";
+import { localize } from "./localize/localize";
 
 /**
  * Shared visual config editor for both cards - they take the exact same
@@ -33,7 +34,7 @@ export class ScheduleCardEditorBase extends LitElement {
     return html`
       <div class="form">
         <div class="row">
-          <label for="title">Title (optional)</label>
+          <label for="title">${localize(this.hass, "config.title")}</label>
           <input
             id="title"
             type="text"
@@ -42,7 +43,7 @@ export class ScheduleCardEditorBase extends LitElement {
           />
         </div>
         <div class="row">
-          <span class="label">Schedules (leave empty to show every schedule.* entity)</span>
+          <span class="label">${localize(this.hass, "config.schedules")}</span>
           <ha-selector
             .hass=${this.hass}
             .selector=${{ entity: { domain: "schedule", multiple: true } }}
