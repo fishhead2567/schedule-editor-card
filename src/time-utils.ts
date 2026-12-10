@@ -103,3 +103,49 @@ export function dateLabelForOffset(timeZone: string | undefined, offset: number,
   const scratch = new Date(Date.UTC(get("year"), get("month") - 1, get("day") + offset));
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(scratch);
 }
+
+/** The user's HA profile "Time format" (Settings -> Profile). Same values
+ * as the frontend's own TimeFormat enum: "language" (default - follow the
+ * profile language), "system" (follow the browser/OS), "12", "24". */
+export interface TimeLocale {
+  language?: string;
+  time_format?: string;
+}
+
+/**
+ * True if times should show as 12-hour with AM/PM - the same decision HA's
+ * frontend makes (its `useAmPm`), so the card matches the rest of the UI
+ * instead of always showing AM/PM (issue #8). With no locale at all (older
+ * HA, or a test), falls back to the browser's own convention.
+ */
+export function usesAmPm(locale: TimeLocale | undefined): boolean {
+  const format = locale?.time_format ?? "language";
+  if (format === "12") return true;
+  if (format === "24") return false;
+  const language = format === "language" ? locale?.language : undefined;
+  try {
+    return !!new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hour12;
+  } catch {
+    return !!new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12;
+  }
+}
+
+/** "HH:MM[:SS]" -> "7:30 PM" (12-hour) or "19:30" (24-hour). A block's
+ * end-of-day "24:00" stays "24:00" in 24-hour and reads "12:00 AM" in
+ * 12-hour, so a block like 22:00-24:00 still reads as ending at midnight. */
+export function formatClock(hms: string, amPm: boolean): string {
+  const mins = toMinutes(hms);
+  const h = Math.floor(mins / 60);
+  const m = String(mins % 60).padStart(2, "0");
+  if (!amPm) return `${String(h).padStart(2, "0")}:${m}`;
+  const h24 = h % 24;
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${m} ${h24 < 12 ? "AM" : "PM"}`;
+}
+
+/** Compact timeline-axis label: "6am"/"3pm" (12-hour) or "06:00" (24-hour). */
+export function formatHourAxis(hour: number, amPm: boolean): string {
+  if (!amPm) return `${String(hour).padStart(2, "0")}:00`;
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}${hour < 12 ? "am" : "pm"}`;
+}
