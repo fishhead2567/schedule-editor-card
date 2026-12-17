@@ -6,6 +6,7 @@ on:
   pull_request:
   schedule:
     - cron: "0 6 * * 1" # weekly, catches HACS itself changing its rules
+  workflow_dispatch: # manual "Run workflow" button, e.g. before a HACS default-list submission
 
 jobs:
   hacs:
