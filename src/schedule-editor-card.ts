@@ -7,6 +7,10 @@ import { DEFAULT_COLOR, getColors, setColor } from "./user-data-api";
 import { currentMinutesInZone, formatClock, hasOverlap, percentOfDay, todayWeekdayInZone, toMinutes, usesAmPm } from "./time-utils";
 import { dayPill, localize, localizePlural, TranslationKey, weekdayName } from "./localize/localize";
 
+// Names longer than this get a wider minimum before the action buttons give
+// up their spot beside the name (see .lead.long in the styles).
+const LONG_NAME_CHARS = 40;
+
 interface NewGroupDraft {
   from: string;
   to: string;
@@ -398,44 +402,49 @@ export class ScheduleEditorCard extends LitElement {
     return html`
       <div class="schedule">
         <div class="schedule-header">
-          <ha-icon-button
-            .label=${expanded ? this.t("editor.hide_weekly") : this.t("editor.show_weekly")}
-            @click=${() => this.toggleTimeline(record.id)}
-          >
-            <ha-icon icon=${expanded ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-          </ha-icon-button>
-          <button
-            class="icon-button"
-            aria-label=${this.t("editor.change_icon")}
-            title=${this.t("editor.change_icon")}
-            @click=${() => this.toggleIconEditor(record.id)}
-          >
-            <ha-icon icon=${record.icon || "mdi:calendar-clock"}></ha-icon>
-          </button>
-          <span class="name">${record.name}</span>
-          <span class="pill ${isOn ? "on" : "off"}">${isOn ? this.t("editor.state_active") : this.t("editor.state_idle")}</span>
-          <span class="spacer"></span>
-          <label class="color-swatch" title=${this.t("editor.change_color")} style="background:${this.colorOf(record.id)}">
-            <input
-              type="color"
-              aria-label=${this.t("editor.change_color")}
-              .value=${this.colorOf(record.id)}
-              @input=${(e: Event) => this.handleColorChange(record.id, (e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <ha-icon-button
-            .label=${boundCount > 0 ? localizePlural(this.hass, "editor.controls_count", boundCount) : this.t("editor.controls_none")}
-            class=${boundCount > 0 ? "has-binding" : ""}
-            @click=${() => this.toggleBindingPanel(record.id)}
-          >
-            <ha-icon icon="mdi:power-plug-outline"></ha-icon>
-          </ha-icon-button>
-          <ha-icon-button @click=${() => this.handleDuplicate(record)} .label=${this.t("editor.duplicate")}>
-            <ha-icon icon="mdi:content-copy"></ha-icon>
-          </ha-icon-button>
-          <ha-icon-button @click=${() => this.handleDelete(record)} .label=${this.t("editor.delete")}>
-            <ha-icon icon="mdi:delete"></ha-icon>
-          </ha-icon-button>
+          <span class="lead ${record.name.length > LONG_NAME_CHARS ? "long" : ""}">
+            <ha-icon-button
+              .label=${expanded ? this.t("editor.hide_weekly") : this.t("editor.show_weekly")}
+              @click=${() => this.toggleTimeline(record.id)}
+            >
+              <ha-icon icon=${expanded ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+            </ha-icon-button>
+            <button
+              class="icon-button"
+              aria-label=${this.t("editor.change_icon")}
+              title=${this.t("editor.change_icon")}
+              @click=${() => this.toggleIconEditor(record.id)}
+            >
+              <ha-icon icon=${record.icon || "mdi:calendar-clock"}></ha-icon>
+            </button>
+            <span class="title-group">
+              <span class="name">${record.name}</span>
+              <span class="pill ${isOn ? "on" : "off"}">${isOn ? this.t("editor.state_active") : this.t("editor.state_idle")}</span>
+            </span>
+          </span>
+          <span class="actions">
+            <label class="color-swatch" title=${this.t("editor.change_color")} style="background:${this.colorOf(record.id)}">
+              <input
+                type="color"
+                aria-label=${this.t("editor.change_color")}
+                .value=${this.colorOf(record.id)}
+                @input=${(e: Event) => this.handleColorChange(record.id, (e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <ha-icon-button
+              .label=${boundCount > 0 ? localizePlural(this.hass, "editor.controls_count", boundCount) : this.t("editor.controls_none")}
+              class=${boundCount > 0 ? "has-binding" : ""}
+              @click=${() => this.toggleBindingPanel(record.id)}
+            >
+              <ha-icon icon="mdi:power-plug-outline"></ha-icon>
+            </ha-icon-button>
+            <ha-icon-button @click=${() => this.handleDuplicate(record)} .label=${this.t("editor.duplicate")}>
+              <ha-icon icon="mdi:content-copy"></ha-icon>
+            </ha-icon-button>
+            <ha-icon-button @click=${() => this.handleDelete(record)} .label=${this.t("editor.delete")}>
+              <ha-icon icon="mdi:delete"></ha-icon>
+            </ha-icon-button>
+          </span>
         </div>
 
         ${this.editingIconFor === record.id ? this.renderIconEditor(record) : nothing}
@@ -689,14 +698,52 @@ export class ScheduleEditorCard extends LitElement {
       padding: 8px 16px 16px;
       border-top: 1px solid var(--divider-color);
     }
+    /* Wraps instead of overflowing (issue #10). The header is two groups:
+       .lead (chevron, icon, name, pill) and .actions (colour + buttons).
+       The actions move to a second line, right-aligned, when .lead can't
+       get its flex-basis (~8em for the name) or its min-content (longest
+       word + pill) beside them. Names over LONG_NAME_CHARS get a wider
+       basis (~16em) so a long sentence isn't squeezed into a tall, narrow
+       column. max-width: 100% caps .lead's automatic minimum, so a single
+       absurdly long word breaks inside the card rather than overflowing. */
     .schedule-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 4px;
       padding: 4px 0 8px;
     }
+    .lead {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1 1 14em;
+      max-width: 100%;
+    }
+    .lead.long {
+      flex-basis: 22em;
+    }
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .title-group .pill {
+      flex-shrink: 0;
+    }
     .name {
       font-weight: 500;
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      flex-shrink: 0;
     }
     .pill {
       font-size: 0.75em;
@@ -707,9 +754,6 @@ export class ScheduleEditorCard extends LitElement {
     }
     .pill.on {
       background: var(--state-active-color, #2196f3);
-    }
-    .spacer {
-      flex: 1;
     }
     .icon-button {
       border: none;
